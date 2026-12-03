@@ -17,6 +17,32 @@ import java.time.ZoneId
 
 class NightlyReviewGeneratorTest {
     @Test
+    fun `adds a brief factual pressure signal without replacing the main advice`() {
+        val date = LocalDate.of(2026, 8, 24)
+        val sleep = domain(
+            HealthDomain.SLEEP,
+            HealthAvailabilityStatus.AVAILABLE,
+            metric("sleep_session_1", "Sueño", HealthAvailabilityStatus.AVAILABLE, "5h 45m")
+        )
+        val generatedAt = Instant.parse("2026-08-25T07:00:00Z")
+        val withoutReadings = NightlyReviewGenerator.generate(report(date, sleep), generatedAt)
+        val pressure = domain(
+            HealthDomain.RESTING_HEART_RATE,
+            HealthAvailabilityStatus.AVAILABLE,
+            metric("blood_pressure_1", "Presión arterial", HealthAvailabilityStatus.AVAILABLE, "118/76 mmHg", "08:00"),
+            metric("blood_pressure_2", "Presión arterial", HealthAvailabilityStatus.AVAILABLE, "125/82 mmHg", "20:00")
+        )
+
+        val review = NightlyReviewGenerator.generate(report(date, sleep, pressure), generatedAt)
+
+        assertTrue(review.summary.startsWith(withoutReadings.summary))
+        assertTrue(review.summary.contains("125/82 mmHg"))
+        assertTrue(review.summary.contains("2 tomas"))
+        assertTrue(review.summary.length <= withoutReadings.summary.length + 50)
+        assertEquals(withoutReadings.nextActions, review.nextActions)
+    }
+
+    @Test
     fun `writes one concise coaching message from activity sleep and nutrition`() {
         val yesterday = report(
             LocalDate.of(2026, 8, 24),

@@ -47,6 +47,8 @@ import com.example.data.model.HealthAvailabilityStatus
 import com.example.data.model.HealthDomain
 import com.example.data.model.HealthStatusMapper
 import com.example.data.model.MetricAvailability
+import kotlinx.coroutines.CancellationException
+import java.math.BigDecimal
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -439,9 +441,7 @@ class ComprehensiveHealthReader(
         metrics += latest(Vo2MaxRecord::class, "vo2_max", "VO₂ max", { it.time }) {
             formatDecimal(it.vo2MillilitersPerMinuteKilogram, "ml/kg/min")
         }
-        metrics += latest(BloodPressureRecord::class, "blood_pressure", "Presión arterial", { it.time }) {
-            "${it.systolic.inMillimetersOfMercury.roundToInt()}/${it.diastolic.inMillimetersOfMercury.roundToInt()} mmHg"
-        }
+        metrics += readBloodPressure()
         metrics += latest(BloodGlucoseRecord::class, "blood_glucose", "Glucosa", { it.time }) {
             formatDecimal(it.level.inMilligramsPerDeciliter, "mg/dL")
         }
@@ -469,6 +469,48 @@ class ComprehensiveHealthReader(
             "Sin indicadores fisiológicos registrados"
         )
     }
+
+    private suspend fun readBloodPressure(): List<MetricAvailability> {
+        val key = "blood_pressure"
+        val label = "Presión arterial"
+        val permission = HealthPermission.getReadPermission(BloodPressureRecord::class)
+        if (permission !in grantedPermissions) return listOf(missingPermission(key, label))
+
+        return try {
+            val records = readAll(BloodPressureRecord::class)
+            val readings = records.sortedBy { it.time }.mapNotNull { record ->
+                val systolic = record.systolic.inMillimetersOfMercury
+                val diastolic = record.diastolic.inMillimetersOfMercury
+                if (!systolic.isFinite() || !diastolic.isFinite() || systolic <= 0.0 || diastolic <= 0.0) {
+                    return@mapNotNull null
+                }
+                val source = record.metadata.dataOrigin.packageName
+                available(
+                    key = key,
+                    label = label,
+                    source = source.ifBlank { "Health Connect" },
+                    coverage = timeFormatter.format(record.time),
+                    observation = "${pressureValue(systolic)}/${pressureValue(diastolic)} mmHg",
+                    reason = "Medición puntual de presión arterial registrada",
+                    sourcePackages = source.takeIf { it.isNotBlank() }?.let(::setOf).orEmpty()
+                )
+            }
+            when {
+                records.isEmpty() -> listOf(unavailable(key, label, "Sin registro para este día"))
+                readings.isEmpty() -> listOf(unavailable(key, label, "Sin mediciones válidas para este día"))
+                readings.size == 1 -> readings
+                else -> readings.mapIndexed { index, reading -> reading.copy(key = "${key}_${index + 1}") }
+            }
+        } catch (_: SecurityException) {
+            listOf(missingPermission(key, label))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            listOf(unavailable(key, label, "No se pudo consultar esta métrica"))
+        }
+    }
+
+    private fun pressureValue(value: Double): String = BigDecimal.valueOf(value).stripTrailingZeros().toPlainString()
 
     private suspend fun heartRateSummary(): MetricAvailability {
         val permission = HealthPermission.getReadPermission(HeartRateRecord::class)

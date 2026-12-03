@@ -17,6 +17,8 @@ object NightlyReviewGenerator {
     private const val MINIMUM_EARLIER_DAYS = 7
     private const val EVENING_HOUR = 20
     private const val SEVEN_HOURS_IN_MINUTES = 7 * 60
+    private val bloodPressureKey = Regex("blood_pressure(?:_[1-9][0-9]*)?")
+    private val bloodPressureObservation = Regex("[0-9]+(?:[.,][0-9]+)?/[0-9]+(?:[.,][0-9]+)? mmHg")
 
     fun generate(
         report: DayAvailabilityReport,
@@ -39,12 +41,24 @@ object NightlyReviewGenerator {
         return NightlyReview(
             date = report.date,
             generatedAt = generatedAt,
-            summary = summary(current, signals, trends, currentDay, dayInProgress, feeling),
+            summary = listOfNotNull(
+                summary(current, signals, trends, currentDay, dayInProgress, feeling),
+                bloodPressureSignal(report)
+            ).joinToString(" "),
             facts = listOf(coachingMessage(current, baselines, signals, trends, feeling)),
             gaps = confidenceNote(current, baselines, currentDay, dayInProgress),
             nextActions = listOf(primaryAction(current, signals, trends, feeling)),
             checkInPrompt = checkInPrompt(current, signals, trends)
         )
+    }
+
+    private fun bloodPressureSignal(report: DayAvailabilityReport): String? {
+        val observations = report.domain(HealthDomain.RESTING_HEART_RATE)?.metrics.orEmpty()
+            .filter { it.status == HealthAvailabilityStatus.AVAILABLE && bloodPressureKey.matches(it.key) }
+            .mapNotNull { it.observation?.takeIf(bloodPressureObservation::matches) }
+        val latest = observations.lastOrNull() ?: return null
+        val count = if (observations.size > 1) " (${observations.size} tomas)" else ""
+        return "Presión arterial $latest$count."
     }
 
     private fun summary(
