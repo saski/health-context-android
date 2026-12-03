@@ -1,7 +1,6 @@
 package com.example
 
 import com.example.export.ExportRecoveryPolicy
-import com.example.export.DailyContextArchiveDates
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.LocalDate
@@ -45,21 +44,6 @@ class ExportRecoveryPolicyTest {
         assertEquals(
             (7L downTo 1L).map { today.minusDays(it) },
             ExportRecoveryPolicy.datesToExport(today, archive)
-        )
-    }
-
-    @Test
-    fun `extracts only dated canonical artifacts from folder entries`() {
-        assertEquals(
-            setOf(LocalDate.of(2026, 8, 22), LocalDate.of(2026, 8, 23)),
-            DailyContextArchiveDates.parse(
-                listOf(
-                    "health-context-2026-08-22.md",
-                    "health-context-latest.md",
-                    "health-context-2026-08-23.md",
-                    "daily-freshness-probe.md"
-                )
-            )
         )
     }
 }

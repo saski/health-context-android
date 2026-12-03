@@ -8,7 +8,7 @@ object HealthSourceNames {
         .split(',')
         .map(String::trim)
         .filter(String::isNotBlank)
-        .map(::displaySingle)
+        .map(HealthSourceLabels::displaySingle)
         .distinct()
         .joinToString(", ")
         .ifBlank { rawSources }
@@ -25,23 +25,5 @@ object HealthSourceNames {
         .distinct()
         .toList()
 
-    fun replacePackageIds(text: String): String = packageNames.entries.fold(text) { result, (packageName, label) ->
-        result.replace(packageName, label)
-    }
-
-    private fun displaySingle(source: String): String = when {
-        source == "com.huami.watch.hmwatchmanager" -> "Zepp / Amazfit"
-        source == "com.google.android.apps.fitness" -> "Google Fit"
-        source == "com.fiton.android" -> "FitOn"
-        source == "com.nothing.smartcenter" -> "Nothing X"
-        source.startsWith("com.android.healthconnect") -> "Health Connect"
-        else -> packageNames[source] ?: source
-    }
-
-    private val packageNames = linkedMapOf(
-        "com.huami.watch.hmwatchmanager" to "Zepp / Amazfit",
-        "com.google.android.apps.fitness" to "Google Fit",
-        "com.fiton.android" to "FitOn",
-        "com.nothing.smartcenter" to "Nothing X"
-    )
+    fun replacePackageIds(text: String): String = HealthSourceLabels.replacePackages(text)
 }

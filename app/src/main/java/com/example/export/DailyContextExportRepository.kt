@@ -3,10 +3,12 @@ package com.example.export
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import com.example.data.model.DayAvailabilityReport
 import com.example.review.NightlyReview
+import java.io.File
+import java.security.MessageDigest
 import java.time.Instant
+import java.time.LocalDate
 
 interface DailyContextWriter {
     fun export(
@@ -45,10 +47,8 @@ class DailyContextExportRepository(private val context: Context) : DailyContextW
         preferences.edit().putString(automaticStatusKey, status).apply()
     }
 
-    fun existingArchiveDates(): Result<Set<java.time.LocalDate>> = runCatching {
-        val treeUri = configuredUri() ?: error("Elige primero la carpeta Health context")
-        val tree = DocumentFile.fromTreeUri(context, treeUri) ?: error("La carpeta elegida ya no está disponible")
-        DailyContextArchiveDates.parse(tree.listFiles().mapNotNull { it.name })
+    fun existingFinalDates(): Result<Set<LocalDate>> = runCatching {
+        historyStorage().read()?.let(HealthHistory::finalDates).orEmpty()
     }
 
     override fun export(
@@ -57,18 +57,22 @@ class DailyContextExportRepository(private val context: Context) : DailyContextW
         review: NightlyReview?,
         stage: SnapshotStage
     ): Result<String> = runCatching {
-        val treeUri = configuredUri() ?: error("Elige primero la carpeta Health context")
-        val tree = DocumentFile.fromTreeUri(context, treeUri) ?: error("La carpeta elegida ya no está disponible")
-        val artifacts = DailyContextArtifacts.create(report, generatedAt, review, stage)
-        artifacts.forEach { artifact ->
-            val file = tree.findFile(artifact.fileName)
-                ?: tree.createFile("text/markdown", artifact.fileName)
-                ?: error("No se pudo crear ${artifact.fileName}")
-            context.contentResolver.openOutputStream(file.uri, "wt")?.bufferedWriter()?.use {
-                it.write(artifact.content)
-            } ?: error("No se pudo escribir ${artifact.fileName}")
+        historyStorage().update { existing ->
+            HealthHistory.upsert(existing, report, generatedAt, review, stage)
         }
-        artifacts.first().fileName
+        HealthHistory.FILE_NAME
+    }
+
+    private fun historyStorage(): HealthHistoryStorage {
+        val treeUri = configuredUri() ?: error("Elige primero la carpeta Health context")
+        val document = SafHealthHistoryDocument(context.contentResolver, treeUri)
+        val treeKey = MessageDigest.getInstance("SHA-256")
+            .digest(document.treeIdentity.encodeToByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val journal = File(context.noBackupFilesDir, "health-history-$treeKey.pending")
+        return HealthHistoryStorage(document, journal) { content ->
+            runCatching { HealthHistory.finalDates(content) }.isSuccess
+        }
     }
 
     private fun configuredUri(): Uri? = preferences.getString(folderKey, null)?.let(Uri::parse)

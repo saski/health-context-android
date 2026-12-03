@@ -8,7 +8,7 @@ evidence. It is not a medical app or a cloud sync service.
 
 The companion repository,
 [`health-context-pipeline`](https://github.com/saski/health-context-pipeline),
-defines the cross-platform tracking outcome, the daily-context contract, and
+defines the cross-platform tracking outcome, the history format, and
 the path by which an explicitly enabled summary can be used in ChatGPT Health.
 
 ## What the app reads
@@ -66,9 +66,9 @@ poor sleep, or another medical conclusion.
 
 More than one app can write the same walk or workout to Health Connect. The
 app treats only a near-identical overlap of the same exercise type from two
-different apps as one session. It preserves the chosen source and writes the
-excluded duplicate source into the daily Markdown reason. Concurrent workouts
-of a different type and merely adjacent sessions remain separate.
+different apps as one session. It preserves the chosen source and identifies
+the excluded duplicate source. Concurrent workouts of a different type and
+merely adjacent sessions remain separate.
 
 For consistent daily totals, make Zepp/Amazfit the priority source once in the
 Health Connect app's data-management or app-priority settings for activity.
@@ -108,18 +108,34 @@ picker; it has no OAuth credentials or broad Drive access.
    ChatGPT Health project. The app reports a local write only; it does not
    claim that the project has already read the file.
 
+## Health history in Drive
+
+`health-context-history.md` is a Markdown table with one row per local calendar
+date, newest first. Exporting a date again updates its row without adding a
+duplicate. A final row takes precedence over a provisional row for the same
+date. A final date can still have gaps in individual measurements.
+
+The table includes the coach's conclusion, interpretation and recommendation
+when available. Each blood pressure reading keeps its systolic and diastolic
+values together in mmHg and includes its recorded time when available.
+Multiple readings can appear in the same row. The table distinguishes a
+missing measurement from a missing Health Connect permission.
+
+Migration from the older dated files and latest copy keeps the originals
+recoverable. Verify the migrated history and its recoverable originals in
+Drive before relying on the new history. Keep daily synchronization paused
+during migration.
+
 ## Morning health coach
 
-The optional morning review turns the daily snapshot and recent history into a
+The optional morning review turns the previous day and recent history into a
 small, local coaching loop. Enable it once after the Health context folder and
 background read access are configured. On Android 13 or later, also approve
 notifications.
 
 Around 09:00 local time, WorkManager reads the previous day, writes its
-**final** snapshot, stores the review locally, and posts a low-priority
-notification. Android may delay the exact time. Every successful export writes
-both the dated archive `health-context-YYYY-MM-DD.md` and the stable
-`health-context-latest.md` entry point. Opening the notification shows:
+**final** row in the history, stores the review locally, and posts a low-priority
+notification. Android may delay the exact time. Opening the notification shows:
 
 - one supported conclusion instead of a raw metric dump;
 - a brief interpretation of yesterday's activity, training, sleep, recovery
@@ -141,8 +157,8 @@ feeling is subjective context, never a clinical measurement.
 
 **Update review** runs the same previous-day path for initial verification or
 recovery; it is not intended as a daily requirement. If Android missed
-scheduled work, the next run fills missing dated artifacts within the previous
-seven days and always finalizes yesterday without duplicating dates. Pausing
+scheduled work, the next run fills missing rows within the previous seven days
+and always finalizes yesterday without duplicating dates. Pausing
 daily synchronization also pauses the morning review because export and advice
 share one trustworthy data path.
 
@@ -166,7 +182,7 @@ and the one-time migration note for builds previously installed by AI Studio.
 The expanded Health Connect read path has been exercised on a physical device
 with all supported permissions granted. Activity, Fit exercise sessions, Zepp
 body measurements and manual nutrition entries have appeared in the app.
-Foreground export and automatic previous-day export have both written the
-expected date-named Markdown files to the selected Drive folder. ChatGPT Health
-has read the earlier contract with provenance and explicit gaps intact; the
-latest expanded artifact still needs a final conversational read check.
+Foreground export and automatic previous-day export have both been validated
+with the earlier per-day format. ChatGPT Health has read that format with
+provenance and explicit gaps intact. Validation of the consolidated history in
+Drive and ChatGPT Health is tracked separately in the pipeline's OpenSpec.

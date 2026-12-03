@@ -44,8 +44,8 @@ class DailyHealthExportWorker(
         )
         val export = runCatching {
             val today = LocalDate.now(clock.withZone(zoneId))
-            val archiveDates = writer.existingArchiveDates().getOrThrow()
-            val dates = ExportRecoveryPolicy.datesToExport(today, archiveDates)
+            val finalDates = writer.existingFinalDates().getOrThrow()
+            val dates = ExportRecoveryPolicy.datesToExport(today, finalDates)
             dates.dropLast(1).forEach { date -> exportTask.run(date).getOrThrow() }
             val fileName = if (reviewStore.isEnabled()) {
                 val reviewedFile = NightlyReviewTask(
